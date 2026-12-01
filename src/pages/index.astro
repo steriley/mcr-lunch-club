@@ -9,6 +9,7 @@ import NearMeLoader from '@/components/islands/NearMeLoader.vue';
 import WhereToday from '@/components/islands/WhereToday.vue';
 import WeatherCard from '@/components/WeatherCard.vue';
 import ChairsDeliberation from '@/components/ChairsDeliberation.vue';
+import OverdueNotice from '@/components/OverdueNotice.vue';
 import SuggestModal from '@/components/islands/SuggestModal.vue';
 import BenchTabs from '@/components/islands/BenchTabs.vue';
 import VenueResults from '@/components/islands/VenueResults.vue';
@@ -19,6 +20,7 @@ import { focalStyle, imageSrcset } from '@/lib/image-upload';
 import { getPublicMapApiKey } from '@/lib/env';
 import { isMembersEnabled } from '@/lib/members/flag';
 import { getGoldenCut, getMapVenues, getPublicInspections } from '@/lib/public-data';
+import { overdueVenues } from '@/lib/overdue-inspections';
 import { getRecentTierChanges } from '@/lib/recent-tier-changes';
 import { buildSovereignBench, toCard } from '@/lib/sovereign-bench';
 import { getToBeAssessedEntries } from '@/lib/tier-entry-dates';
@@ -63,6 +65,8 @@ const memberLogging = await isMembersEnabled().catch(() => false);
 const bulletin = bulletinText(changesInIssue(recentTierChanges, issue));
 // Open venues only: the map venues leave out the permanently closed, who need no visit.
 const backlog = backlogText(backlogFor(venuesData));
+// Worked out with the page: every inspection republishes it, and the Wednesday bulletin rebuilds it weekly.
+const overdue = overdueVenues(venuesData);
 const { mode, hero, pillars } = buildSovereignBench(goldenCut, venuesData, inspectionsData);
 const heroSrcset = hero?.image ? imageSrcset(hero.image) : undefined;
 const isGoldenCut = mode === 'golden-cut';
@@ -265,7 +269,11 @@ const summonsColumns = [
         </div>
 
         <div class="field-panel-grid">
-          <ChairsDeliberation client:idle />
+          {overdue.length > 0 ? (
+            <OverdueNotice venues={overdue} />
+          ) : (
+            <ChairsDeliberation client:idle />
+          )}
 
           <WeatherCard client:visible />
         </div>

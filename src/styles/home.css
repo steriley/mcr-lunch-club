@@ -1274,3 +1274,19 @@ a.bench-details {
     min-height: 44px;
   }
 }
+
+/* Overdue Sovereign Inspection Notice: the Deliberation's card, with each venue linked to its page. */
+
+.overdue-venue {
+  color: var(--color-deep-ink);
+  font-style: normal;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--ledger-gold);
+  text-underline-offset: 3px;
+}
+
+.overdue-venue:hover,
+.overdue-venue:focus-visible {
+  color: var(--color-navy);
+}

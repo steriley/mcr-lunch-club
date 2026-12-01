@@ -37,26 +37,6 @@
         </button>
       </div>
 
-      <!-- Overdue Re-inspection Alert Nudge -->
-      <div
-        v-if="overdueVenues.length"
-        class="bg-card border-b border-hairline px-5 py-3 text-xs text-ink flex items-start gap-2"
-      >
-        <Icon name="warning" class="icon-md shrink-0 text-ochre" />
-        <div class="flex-1">
-          <strong class="font-bold text-ochre">Overdue Sovereign Inspection Notice:</strong>
-          <p class="text-xs font-sans text-stone-700 mt-0.5">
-            <template v-for="(overdue, index) in overdueVenues" :key="overdue.venue.slug">
-              <template v-if="index > 0"> and </template>
-              <strong>{{ overdue.venue.name }}</strong> (last seen {{ overdue.lastSeen }})
-            </template>
-            {{ overdueVenues.length === 1 ? 'has' : 'have' }} languished without executive oversight
-            for months. Prioritising {{ overdueVenues.length === 1 ? 'it' : 'them' }} satisfies your
-            civic obligation.
-          </p>
-        </div>
-      </div>
-
       <!-- Body / Form -->
       <div class="p-5 overflow-y-auto space-y-5 text-xs text-ink">
         <!-- 1. Available Time -->
@@ -169,7 +149,6 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { useStore } from '@nanostores/vue';
 import { $isWhereTodayOpen, closeWhereToday } from '@/stores/filters';
 import { $inspectionsList, $venuesList } from '@/stores/ledger';
-import { formatDate } from '@/lib/dates';
 import { getWalkingDirectionsUrl } from '@/lib/map/directions';
 import { oraclePool, type OracleBudget } from '@/lib/oracle';
 import type { PublicVenue } from '@/lib/public-data';
@@ -208,20 +187,6 @@ const pickedWalk = computed(() => {
     url:
       venue.lat != null && venue.lng != null ? getWalkingDirectionsUrl(venue.lat, venue.lng) : null,
   };
-});
-
-/** Approved venues not inspected for this long get a nudge. */
-const OVERDUE_AFTER_DAYS = 120;
-
-const overdueVenues = computed(() => {
-  const cutoff = Date.now() - OVERDUE_AFTER_DAYS * 24 * 60 * 60 * 1000;
-  return venuesList.value
-    .filter((venue) => venue.tier === 'approved')
-    .map((venue) => ({ venue, inspected: Date.parse(venue.lastInspectionDate) }))
-    .filter(({ inspected }) => !Number.isNaN(inspected) && inspected < cutoff)
-    .sort((a, b) => a.inspected - b.inspected)
-    .slice(0, 2)
-    .map(({ venue }) => ({ venue, lastSeen: formatDate(venue.lastInspectionDate) }));
 });
 
 function onKeydown(event: KeyboardEvent) {
