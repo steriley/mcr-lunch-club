@@ -377,7 +377,11 @@ async function lockOwnForChange(
   return row;
 }
 
-/** Edits a log within 24 hours of saving it. The venue, the day and the on-site check stay. */
+/**
+ * Edits a log within 24 hours of saving it. The venue, the day and the on-site check stay. A
+ * Chair's approval was for what they read, so changing anything withdraws it and the log goes
+ * through the checks again like any other.
+ */
 async function updateLog(
   db: Database,
   memberId: string,
@@ -392,12 +396,26 @@ async function updateLog(
     if (typeof row === 'string') return fail(row);
     await tx
       .update(memberInspections)
-      .set({ ...input, updatedAt: now })
+      .set({
+        ...input,
+        updatedAt: now,
+        ...(isChanged(row, input) ? { reviewedBy: null, reviewedAt: null } : {}),
+      })
       .where(eq(memberInspections.id, id));
     await holdIfGaming(tx, row.venueId, now);
     await recomputeVenueScore(tx, row.venueId, now);
     return ok((await findOwn(tx, memberId, id, now))!);
   });
+}
+
+/** Whether an edit changes anything a Chair would have read. */
+function isChanged(row: MemberInspectionRow, input: MemberInspectionUpdate): boolean {
+  return (
+    row.dish !== input.dish ||
+    row.cost !== input.cost ||
+    row.verdictVote !== input.verdictVote ||
+    row.pullQuote !== input.pullQuote
+  );
 }
 
 /** Deletes a log within 24 hours of saving it. */
@@ -425,8 +443,9 @@ async function deleteLog(
  * - more than five eligible logs from accounts under 14 days old (those logs are held);
  * - the week's mean verdict score more than 1.5 points from the 90 days before it (the week's logs are
  *   held).
- * Only visible logs no Chair has reviewed are held: a log a Chair approved stays visible. Held
- * logs still count towards the checks, so later logs in the same pattern are held too.
+ * Only visible logs no Chair has reviewed are held: a log a Chair approved stays visible until its
+ * member edits it. Held logs still count towards the checks, so later logs in the same pattern are
+ * held too.
  */
 async function holdIfGaming(tx: Tx, venueId: string, now: Date): Promise<void> {
   const weekStart = new Date(now.getTime() - GAMING_WINDOW_DAYS * DAY_MS);
@@ -653,7 +672,7 @@ interface ReviewInput {
   actorId: string;
 }
 
-/** Releases a held log: it shows publicly, and the checks never hold it again. */
+/** Releases a held log: it shows publicly, and the checks leave it alone unless the member edits it. */
 async function approveLog(
   db: Database,
   { id, actorId }: ReviewInput,

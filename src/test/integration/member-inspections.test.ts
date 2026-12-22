@@ -403,6 +403,36 @@ describe('member inspections (database)', { skip: skipIntegration }, () => {
         .where(eq(memberInspections.id, first.id));
       assert.deepEqual(after, [{ status: 'visible', reviewedBy: 'chair' }]);
     });
+
+    it('checks an approved log again once its member changes it', async () => {
+      const db = await testDb();
+      const joined = new Date(NOON.getTime() - 2 * DAY);
+      const members = ['a', 'b', 'c', 'd', 'e', 'f'];
+      for (const id of members) {
+        await createMember(id, joined);
+        await log(id, venue, new Date(NOON.getTime() - DAY));
+        await log(id, venue, NOON);
+      }
+      const [own] = await api.listOwn(db, 'f', NOON);
+      assert.equal(own.status, 'held');
+      assert.ok((await api.approve(db, { id: own.id, actorId: 'chair' }, NOON)).ok);
+
+      const read = () =>
+        db
+          .select({ status: memberInspections.status, reviewedBy: memberInspections.reviewedBy })
+          .from(memberInspections)
+          .where(eq(memberInspections.id, own.id));
+      const same = { dish: own.dish, cost: own.cost, verdictVote: own.verdictVote };
+      // Saving it unchanged keeps the approval.
+      assert.ok((await api.update(db, 'f', own.id, { ...same, pullQuote: null }, NOON)).ok);
+      assert.deepEqual(await read(), [{ status: 'visible', reviewedBy: 'chair' }]);
+
+      const edited = { ...same, pullQuote: 'Words no Chair has read' };
+      const outcome = await api.update(db, 'f', own.id, edited, NOON);
+      assert.ok(outcome.ok);
+      assert.equal(outcome.value.status, 'held');
+      assert.deepEqual(await read(), [{ status: 'held', reviewedBy: null }]);
+    });
   });
 
   describe('the Chairs’ review', () => {
