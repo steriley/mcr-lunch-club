@@ -331,7 +331,8 @@ suggestions and admin saves are all live requests (the server's Europe/London da
   served from `/sw.js` with `Cache-Control: no-cache` (`vercel.json`) and registered by `src/pwa/register.ts` in
   production builds only, so `pnpm dev` never registers one; `pnpm serve:build` and Previews do.
 - **What is cached:** the shell pages and hashed assets are precached. Public HTML is network-first (3 s) then the
-  device's copy, then `/offline`. Venue pages are saved as visited and warmed while the browser is idle. Venue photo
+  device's copy, then `/offline`. Venue pages are saved as visited and warmed while the browser is idle;
+  each saved copy carries its revision, so after a new build only the pages that changed are fetched again. Venue photo
   thumbnails are cache-first (200 entries, 30 days), CARTO tiles cache-first (1,500 tiles, 30 days, requested with CORS);
   a full-size photo is network-only and falls back to its saved thumbnail. Offline Near Me works from the saved page and
   GPS, and the map keeps its pins on a plain background where tiles are missing.

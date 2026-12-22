@@ -10,13 +10,16 @@
  * src/sw/sw.ts with esbuild and lets Workbox's injectManifest fill in the list.
  *
  * Venue pages are not precached (there are ~90): they are saved as they are visited, and
- * the page asks the worker to save the rest while idle.
+ * the page asks the worker to save the rest while idle. Each has a revision, so the worker can tell
+ * which of its saved copies a new build has changed.
  */
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
 import { injectManifest } from 'workbox-build';
 import { publishedUrl } from '@/lib/pwa/routing';
+import { revisionSource, type VenueRevisions } from '@/lib/pwa/venue-pages';
 import { KILL_SWITCH_WORKER } from '@/sw/kill-switch';
 
 const staticDir = path.resolve('.vercel/output/static');
@@ -45,12 +48,15 @@ const SHELL_PAGES = [
 ];
 
 const venueDir = path.join(staticDir, 'venues');
-const venuePages = existsSync(venueDir)
-  ? readdirSync(venueDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => `/venues/${entry.name}`)
-      .sort()
-  : [];
+const venuePages: VenueRevisions = Object.fromEntries(
+  (existsSync(venueDir) ? readdirSync(venueDir, { withFileTypes: true }) : [])
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => {
+      const html = readFileSync(path.join(venueDir, entry.name, 'index.html'), 'utf8');
+      const revision = createHash('sha256').update(revisionSource(html)).digest('hex').slice(0, 16);
+      return [`/venues/${entry.name}`, revision];
+    })
+);
 
 const scratch = path.resolve('.vercel/sw-build');
 rmSync(scratch, { recursive: true, force: true });
@@ -98,5 +104,5 @@ rmSync(scratch, { recursive: true, force: true });
 for (const warning of result.warnings) console.warn(`[pwa] ${warning}`);
 console.log(
   `[pwa] sw.js written: ${result.count} files precached (${(result.size / 1024).toFixed(0)} KiB), ` +
-    `${venuePages.length} venue pages saved as visited or while idle.`
+    `${Object.keys(venuePages).length} venue pages saved as visited or while idle.`
 );

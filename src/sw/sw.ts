@@ -23,6 +23,12 @@ import {
   pageCacheKey,
   thumbnailFor,
 } from '@/lib/pwa/routing';
+import {
+  keepAfterUpdate,
+  needsRefresh,
+  REVISION_HEADER,
+  type VenueRevisions,
+} from '@/lib/pwa/venue-pages';
 import { notificationTarget, parsePushMessage } from '@/lib/pwa/push';
 
 declare const self: ServiceWorkerGlobalScope;
@@ -45,7 +51,25 @@ const PAGE_TIMEOUT_SECONDS = 3;
 const DAY = 24 * 60 * 60;
 
 /** Filled in by scripts/build-sw.ts from .vercel/output/static/venues. */
-declare const __VENUE_PAGES__: string[];
+declare const __VENUE_PAGES__: VenueRevisions;
+const VENUE_PAGES = __VENUE_PAGES__;
+
+/**
+ * Stamps a venue page with this build's revision as it is saved. A page fetched while this worker
+ * is active is at least as new as its build; if it is newer, the next worker's revision differs
+ * and the page is fetched again.
+ */
+function withRevision(response: Response, path: string): Response {
+  const revision = VENUE_PAGES[path];
+  if (revision === undefined) return response;
+  const headers = new Headers(response.headers);
+  headers.set(REVISION_HEADER, revision);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 
 precache(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
@@ -79,7 +103,10 @@ const pagePlugins: WorkboxPlugin[] = [
   {
     // `/venues/foo` and `/venues/foo/` are one entry; the query string never keys a page.
     cacheKeyWillBeUsed: async ({ request }) => pageCacheKey(new URL(request.url)),
-    cacheWillUpdate: async ({ response }) => (isCacheablePage(response) ? response : null),
+    cacheWillUpdate: async ({ request, response }) =>
+      isCacheablePage(response)
+        ? withRevision(response, normalisePagePath(new URL(request.url).pathname))
+        : null,
     cachedResponseWillBeUsed: async ({ cachedResponse }) =>
       cachedResponse ? markAsSavedCopy(cachedResponse) : null,
   },
@@ -197,6 +224,10 @@ self.addEventListener('activate', (event) => {
       for (const name of await caches.keys()) {
         if (name.startsWith('mcr-') && !keep.has(name)) await caches.delete(name);
       }
+      const saved = await caches.open(CACHES.pages);
+      for (const { url } of await saved.keys()) {
+        if (!keepAfterUpdate(new URL(url).pathname, VENUE_PAGES)) await saved.delete(url);
+      }
       // A first install takes charge at once, so the visit that installed it is already covered.
       // An update only reaches here after "Refresh" or a cold launch, when no page is mid-session.
       await self.clients.claim();
@@ -208,18 +239,21 @@ self.addEventListener('message', (event) => {
   const data = event.data as { type?: string } | null;
   // The page shows "New verdicts published · Refresh" and sends this when it is pressed.
   if (data?.type === 'SKIP_WAITING') void self.skipWaiting();
-  // Idle warm-up after install: save every venue page so any of them opens offline.
+  // Sent by every page once idle: save each venue page that is missing or from an earlier build, so
+  // any of them opens offline.
   if (data?.type === 'WARM_VENUE_PAGES') event.waitUntil(warmVenuePages());
 });
 
 async function warmVenuePages(): Promise<void> {
   const cache = await caches.open(CACHES.pages);
-  for (const path of __VENUE_PAGES__) {
+  for (const [path, revision] of Object.entries(VENUE_PAGES)) {
     const key = `${self.location.origin}${path}`;
-    if (await cache.match(key)) continue;
+    const saved = await cache.match(key);
+    if (!needsRefresh(saved?.headers.get(REVISION_HEADER) ?? null, revision)) continue;
     try {
-      const response = await fetch(path, { credentials: 'same-origin' });
-      if (isCacheablePage(response)) await cache.put(key, response);
+      // Revalidated, so an old copy in the browser's HTTP cache is never stamped as current.
+      const response = await fetch(path, { credentials: 'same-origin', cache: 'no-cache' });
+      if (isCacheablePage(response)) await cache.put(key, withRevision(response, path));
     } catch {
       return; // Connection lost: stop quietly, the next visit warms the rest.
     }
