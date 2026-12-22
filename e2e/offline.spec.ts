@@ -81,6 +81,42 @@ test.describe('offline mode', () => {
     await page.goto(baseURL ?? '/');
   });
 
+  test('a venue page saved by an earlier build is fetched again', async ({ page }) => {
+    await visit(page, '/');
+    await controlled(page);
+    const path = await page.evaluate(async () => {
+      const text = await (await fetch('/sitemap-0.xml')).text();
+      return [...text.matchAll(/<loc>[^<]*?(\/venues\/[^<]+?)<\/loc>/g)][0]?.[1] ?? null;
+    });
+    expect(path, 'a venue page in the sitemap').toBeTruthy();
+    const saved = () =>
+      page.evaluate(async (pathname) => {
+        const response = await caches.match(new URL(pathname, location.origin).href);
+        return response
+          ? { revision: response.headers.get('x-mcr-revision'), html: await response.text() }
+          : null;
+      }, path!);
+    await expect.poll(async () => (await saved())?.revision ?? null).toBeTruthy();
+    const current = (await saved())!.revision;
+
+    // What a device holds after a deploy: the same page, saved by the build before.
+    await page.evaluate(async (pathname) => {
+      const name = (await caches.keys()).find((key) => key.endsWith('-pages'))!;
+      await (
+        await caches.open(name)
+      ).put(
+        new URL(pathname, location.origin).href,
+        new Response('<h1>Old verdict</h1>', {
+          headers: { 'content-type': 'text/html', 'x-mcr-revision': 'an-earlier-build' },
+        })
+      );
+    }, path!);
+    // Every page load asks for this once idle.
+    await visit(page, '/');
+    await expect.poll(async () => (await saved())?.revision, { timeout: 20_000 }).toBe(current);
+    expect((await saved())!.html).not.toContain('Old verdict');
+  });
+
   test('the Chairs’ Area says it needs a connection, and no /admin response is ever stored', async ({
     page,
     context,
