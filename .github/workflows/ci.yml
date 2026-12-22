@@ -27,18 +27,18 @@ jobs:
       BETTER_AUTH_SECRET: ci-only-secret-not-used-anywhere-else
       BETTER_AUTH_URL: http://localhost:4321
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # ESLint and Prettier keep a content-hashed cache, so an unchanged file is not checked again.
       # The flags live here, not in package.json, so `pnpm lint` and `pnpm format:check` behave as before locally.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             node_modules/.cache/eslint
@@ -77,11 +77,11 @@ jobs:
       SEED_MEMBER_PASSWORD: ci-only-member-password
       BLOB_READ_WRITE_TOKEN: ci-only-not-a-real-token
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -145,11 +145,11 @@ jobs:
       # encoder (the test stubs the upload request).
       BLOB_READ_WRITE_TOKEN: ci-only-not-a-real-token
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -176,7 +176,7 @@ jobs:
       - run: pnpm db:seed
       - run: pnpm db:seed:member
       # Astro's image and asset cache: a rebuild of an unchanged src/ and public/ reuses it.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: node_modules/.astro
           key: astro-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'public/**') }}
@@ -202,7 +202,7 @@ jobs:
         run: pnpm check:built e2e/member-accounts.spec.ts e2e/member-inspections.spec.ts e2e/swing.spec.ts
         env:
           MEMBERS_FLAG: 'on'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-traces-${{ matrix.flag }}
