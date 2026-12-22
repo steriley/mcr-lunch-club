@@ -149,7 +149,7 @@ const summonsColumns = [
                     style={{ objectPosition: focalStyle(hero.image) }}
                     fetchpriority="high"
                     decoding="async"
-                    onerror="this.onerror=null;this.parentElement.classList.add('is-placeholder')"
+                    data-image-fallback="placeholder"
                   />
                 )}
                 <a class="bench-seal" href={hero.href} aria-label={`View ${hero.name}'s audit`}>

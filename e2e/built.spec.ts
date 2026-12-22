@@ -361,6 +361,24 @@ test.describe('Chairs’ notifications', () => {
   });
 });
 
+test('a photo that fails to load falls back, under the policy', async ({ page, monitor }) => {
+  // The local venues have no photos, so two that can't load are added to the real page.
+  const photo = (id: string, mode: string) =>
+    `<div id="${id}"><img src="/brand/no-such-photo.webp" alt="" data-image-fallback="${mode}"></div>`;
+  await page.route('**/faqs', async (route) => {
+    const response = await route.fetch();
+    const html = (await response.text()).replace(
+      /<main[^>]*>/,
+      (main) => main + photo('card', 'placeholder') + photo('photo', 'remove')
+    );
+    await route.fulfill({ response, body: html });
+  });
+  await visit(page, '/faqs');
+  await expect(page.locator('#card')).toHaveClass(/is-placeholder/);
+  await expect(page.locator('#photo img')).toHaveCount(0);
+  expect(monitor.violations).toEqual([]);
+});
+
 test.describe('Chairs’ Area', () => {
   test('every page loads signed in, and the WebP encoder runs', async ({ page, monitor }) => {
     await signIn(page);
