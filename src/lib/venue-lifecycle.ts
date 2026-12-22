@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { user } from '@/db/auth-schema';
 import {
   venueImages,
   venues,
@@ -8,7 +9,7 @@ import {
   type VenueRow,
 } from '@/db/schema';
 import { isUniqueViolation } from '@/lib/db-errors';
-import type { Database } from '@/lib/db-client';
+import type { Database, Tx } from '@/lib/db-client';
 import {
   CAPTION_MAX,
   FULL_MAX_EDGE,
@@ -150,6 +151,57 @@ async function createVenue(
   }
 }
 
+type VersionError = 'venue_not_found' | 'venue_changed';
+
+/**
+ * Refuses a change made from an out-of-date form. The form sends every field, so without this a
+ * Chair who opened the page before another Chair saved would silently put the old values back.
+ * `expectedUpdatedAt` is the venue's `updatedAt` as that form last saw it; null (a form that sent
+ * none) counts as out of date. Compared in JS, to the millisecond, because that is all the form
+ * ever had. Inside a transaction it also locks the row, so the answer holds until the write.
+ */
+async function checkVersion(
+  db: Database | Tx,
+  id: string,
+  expectedUpdatedAt: string | null,
+  { lock }: { lock: boolean }
+): Promise<Outcome<null, VersionError>> {
+  const query = db
+    .select({ updatedAt: venues.updatedAt, updatedBy: venues.updatedBy })
+    .from(venues)
+    .where(eq(venues.id, id));
+  const [current] = await (lock ? query.for('update') : query);
+  if (!current) return fail('venue_not_found');
+  if (expectedUpdatedAt && current.updatedAt.getTime() === Date.parse(expectedUpdatedAt)) {
+    return ok(null);
+  }
+  const [editor] = current.updatedBy
+    ? await db.select({ name: user.name }).from(user).where(eq(user.id, current.updatedBy))
+    : [];
+  return fail(
+    'venue_changed',
+    editor?.name
+      ? `${editor.name} changed this venue after you opened it, so nothing was saved. Copy anything you want to keep, then reload the page.`
+      : undefined
+  );
+}
+
+/** Writes a venue in one transaction with its version check, so no other save can land between them. */
+function writeIfCurrent(
+  db: Database,
+  id: string,
+  changes: Parameters<typeof writeVenue>[2],
+  actor: Actor,
+  expectedUpdatedAt: string | null
+): Promise<Outcome<VenueRow, VersionError>> {
+  return outcomeTransaction(db, async (tx) => {
+    const version = await checkVersion(tx, id, expectedUpdatedAt, { lock: true });
+    if (!version.ok) return version;
+    const row = await writeVenue(tx, id, changes, actor);
+    return row ? ok(row) : fail('venue_not_found');
+  });
+}
+
 interface Updated {
   venue: VenueRow;
   route: ResolvedRoute;
@@ -157,14 +209,21 @@ interface Updated {
   timelineEntry: TimelineView;
 }
 
-/** Saves the admin venue form: slug check, walking route (ORS only when the location needs it), then the row. */
+/**
+ * Saves the admin venue form: version and slug checks, walking route (ORS only when the location
+ * needs it), then the row.
+ */
 async function updateVenue(
   db: Database,
   id: string,
   input: VenueInput,
   actor: Actor,
+  expectedUpdatedAt: string | null,
   lookup?: RouteLookup
-): Promise<Outcome<Updated, 'venue_not_found' | 'slug_taken'>> {
+): Promise<Outcome<Updated, VersionError | 'slug_taken'>> {
+  // Before the route lookup, so a stale save is refused quickly; checked again under a lock below.
+  const version = await checkVersion(db, id, expectedUpdatedAt, { lock: false });
+  if (!version.ok) return version;
   if (await isSlugTaken(db, input.slug, id)) return fail('slug_taken');
 
   const [existing] = await db
@@ -183,8 +242,15 @@ async function updateVenue(
   // Looked up before the transaction, so a slow ORS call never holds it open. Failures leave the route pending.
   const route = await resolveRoute(input, existing, lookup);
   try {
-    const venue = await writeVenue(db, id, venueValues(input, actor.id, route), actor);
-    if (!venue) return fail('venue_not_found');
+    const written = await writeIfCurrent(
+      db,
+      id,
+      venueValues(input, actor.id, route),
+      actor,
+      expectedUpdatedAt
+    );
+    if (!written.ok) return written;
+    const venue = written.value;
     const timelineEntry = await latestAmendmentView(db, id, actor);
     return ok({ venue, route, timelineEntry }, publicChange('Update venue', id));
   } catch (error) {
@@ -194,15 +260,22 @@ async function updateVenue(
 }
 
 export type RerouteError =
-  'venue_not_found' | 'needs_location' | 'route_rate_limited' | 'route_unavailable';
+  VersionError | 'needs_location' | 'route_rate_limited' | 'route_unavailable';
 
-/** Retries the ORS walking route from HQ. A failed lookup changes nothing. */
+/**
+ * Retries the ORS walking route from HQ. A failed lookup changes nothing. It takes the form's
+ * version too: the form carries on from the `updatedAt` this returns, which must not vouch for
+ * another Chair's changes the form never showed.
+ */
 async function rerouteVenue(
   db: Database,
   id: string,
   actor: Actor,
+  expectedUpdatedAt: string | null,
   lookup?: RouteLookup
 ): Promise<Outcome<VenueRow, RerouteError>> {
+  const version = await checkVersion(db, id, expectedUpdatedAt, { lock: false });
+  if (!version.ok) return version;
   const [venue] = await db
     .select({ latitude: venues.latitude, longitude: venues.longitude })
     .from(venues)
@@ -221,8 +294,8 @@ async function rerouteVenue(
       routeWarning(route, 'reroute') ?? undefined
     );
 
-  const row = await writeVenue(db, id, routeColumns(route), actor);
-  return row ? ok(row, publicChange('Recompute venue route', id)) : fail('venue_not_found');
+  const written = await writeIfCurrent(db, id, routeColumns(route), actor, expectedUpdatedAt);
+  return written.ok ? ok(written.value, publicChange('Recompute venue route', id)) : written;
 }
 
 // --- Close, reopen, delete --------------------------------------------------------------------------

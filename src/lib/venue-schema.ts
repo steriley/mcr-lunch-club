@@ -110,6 +110,19 @@ function checkLocation(
 export const venueInputSchema = venueFields.superRefine(checkLocation);
 
 /**
+ * The venue's `updatedAt` as the form last saw it, so a save from an out-of-date form is refused
+ * (src/lib/venue-lifecycle.ts). A form that sends none is treated as out of date.
+ */
+export const venueVersionSchema = z.object({
+  expectedUpdatedAt: z.iso.datetime().nullable().default(null),
+});
+
+/** An edit to an existing venue: its fields, plus the version they were edited from. */
+export const venueUpdateSchema = venueFields
+  .extend(venueVersionSchema.shape)
+  .superRefine(checkLocation);
+
+/**
  * A new venue, plus the tier to propose for it (it stays hidden until a
  * different admin approves). `fromSuggestion` accepts a member's suggestion:
  * that always proposes To Be Assessed and needs a real location.

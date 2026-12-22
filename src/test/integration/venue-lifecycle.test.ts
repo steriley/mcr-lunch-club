@@ -32,6 +32,12 @@ const input = (overrides: Record<string, unknown> = {}): VenueInput =>
     ...overrides,
   });
 
+/** The version an up-to-date form would send. */
+const stampOf = async (id: string) => {
+  const [row] = await (await testDb()).select().from(venues).where(eq(venues.id, id));
+  return row.updatedAt.toISOString();
+};
+
 describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
   let sam: TestAdmin;
   let alex: TestAdmin;
@@ -144,6 +150,7 @@ describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
         id,
         input({ name: 'Chippy', slug: 'chippy' }),
         sam,
+        await stampOf(id),
         lookup
       );
       assert.ok(outcome.ok);
@@ -168,6 +175,7 @@ describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
         id,
         input({ name: 'Chippy', slug: 'chippy' }),
         sam,
+        await stampOf(id),
         lookup
       );
       assert.ok(outcome.ok);
@@ -180,6 +188,7 @@ describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
         id,
         input({ name: 'Chippy Two', slug: 'chippy' }),
         sam,
+        await stampOf(id),
         lookup
       );
       assert.ok(again.ok);
@@ -190,6 +199,7 @@ describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
         id,
         input({ name: 'Chippy Two', slug: 'chippy' }),
         sam,
+        await stampOf(id),
         lookup
       );
       assert.ok(same.ok);
@@ -201,7 +211,14 @@ describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
       const id = await createVenue('Chip Shop');
       await createVenue('Pasty Palace');
       assert.deepEqual(
-        await venueLifecycle.updateVenue(db, id, input({ slug: 'pasty-palace' }), sam, lookup),
+        await venueLifecycle.updateVenue(
+          db,
+          id,
+          input({ slug: 'pasty-palace' }),
+          sam,
+          await stampOf(id),
+          lookup
+        ),
         { ok: false, error: 'slug_taken' }
       );
       assert.deepEqual(
@@ -210,6 +227,7 @@ describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
           '3f2b7a52-5c1e-4c0d-9a4f-1a2b3c4d5e6f',
           input({ slug: 'nowhere' }),
           sam,
+          null,
           lookup
         ),
         { ok: false, error: 'venue_not_found' }
@@ -224,9 +242,94 @@ describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
         id,
         input({ slug: 'chip-shop' }),
         sam,
+        await stampOf(id),
         lookup
       );
       assert.ok(outcome.ok);
+    });
+  });
+
+  describe('a form opened before another Chair saved', () => {
+    const chippy = (overrides: Record<string, unknown> = {}) =>
+      input({ name: 'Chip Shop', slug: 'chip-shop', pullQuote: 'Old quote', ...overrides });
+
+    it('is refused, naming that Chair, and their change stays', async () => {
+      const db = await testDb();
+      const id = await createVenue('Chip Shop');
+      const opened = await stampOf(id);
+      const first = await venueLifecycle.updateVenue(
+        db,
+        id,
+        chippy({ pullQuote: 'Sam’s quote' }),
+        sam,
+        opened,
+        lookup
+      );
+      assert.ok(first.ok);
+
+      let looked = 0;
+      const stale = await venueLifecycle.updateVenue(
+        db,
+        id,
+        chippy({ lunchSpecial: 'Alex’s dish' }),
+        alex,
+        opened,
+        async () => ((looked += 1), lookup())
+      );
+      assert.ok(!stale.ok);
+      assert.equal(stale.error, 'venue_changed');
+      assert.match(stale.detail ?? '', /^Sam changed this venue/);
+      assert.equal(looked, 0, 'refused before the route lookup');
+      const [stored] = await db.select().from(venues).where(eq(venues.id, id));
+      assert.equal(stored.pullQuote, 'Sam’s quote');
+      assert.equal(stored.lunchSpecial, null);
+
+      // From the version Sam's save returned, it goes through.
+      const again = await venueLifecycle.updateVenue(
+        db,
+        id,
+        chippy({ pullQuote: 'Sam’s quote', lunchSpecial: 'Alex’s dish' }),
+        alex,
+        first.value.venue.updatedAt.toISOString(),
+        lookup
+      );
+      assert.ok(again.ok);
+    });
+
+    it('is refused when the other save lands during the route lookup', async () => {
+      const db = await testDb();
+      const id = await createVenue('Chip Shop');
+      const opened = await stampOf(id);
+      const outcome = await venueLifecycle.updateVenue(
+        db,
+        id,
+        chippy({ latitude: 53.481, longitude: -2.249 }),
+        alex,
+        opened,
+        async () => {
+          await db
+            .update(venues)
+            .set({ pullQuote: 'Sam’s quote', updatedBy: 'sam', updatedAt: new Date() })
+            .where(eq(venues.id, id));
+          return lookup();
+        }
+      );
+      assert.ok(!outcome.ok);
+      assert.equal(outcome.error, 'venue_changed');
+      const [stored] = await db.select().from(venues).where(eq(venues.id, id));
+      assert.equal(stored.pullQuote, 'Sam’s quote');
+    });
+
+    it('is refused when it sends no version, and when it only retries the route', async () => {
+      const db = await testDb();
+      const id = await createVenue('Chip Shop');
+      const none = await venueLifecycle.updateVenue(db, id, chippy(), sam, null, lookup);
+      assert.deepEqual([none.ok, !none.ok && none.error], [false, 'venue_changed']);
+
+      const opened = await stampOf(id);
+      assert.ok((await venueLifecycle.updateVenue(db, id, chippy(), sam, opened, lookup)).ok);
+      const retried = await venueLifecycle.rerouteVenue(db, id, alex, opened, lookup);
+      assert.deepEqual([retried.ok, !retried.ok && retried.error], [false, 'venue_changed']);
     });
   });
 
@@ -248,10 +351,17 @@ describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
       const db = await testDb();
       const id = await createVenue('Chip Shop');
       let looked = 0;
-      const outcome = await venueLifecycle.updateVenue(db, id, located(), sam, async () => {
-        looked += 1;
-        return { distanceMetres: 1609.344, durationSeconds: 1170 };
-      });
+      const outcome = await venueLifecycle.updateVenue(
+        db,
+        id,
+        located(),
+        sam,
+        await stampOf(id),
+        async () => {
+          looked += 1;
+          return { distanceMetres: 1609.344, durationSeconds: 1170 };
+        }
+      );
       assert.ok(outcome.ok);
       assert.equal(looked, 1);
       assert.deepEqual(
@@ -272,6 +382,7 @@ describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
         id,
         located({ latitude: 53.48, longitude: -2.25 }),
         sam,
+        await stampOf(id),
         async () => assert.fail('should not look up the route')
       );
       assert.ok(outcome.ok);
@@ -282,9 +393,16 @@ describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
     it('still saves, with the route pending, when the route service fails', async () => {
       const db = await testDb();
       const id = await createVenue('Chip Shop');
-      const outcome = await venueLifecycle.updateVenue(db, id, located(), sam, async () => {
-        throw new OrsError('rate_limited', 'slow down');
-      });
+      const outcome = await venueLifecycle.updateVenue(
+        db,
+        id,
+        located(),
+        sam,
+        await stampOf(id),
+        async () => {
+          throw new OrsError('rate_limited', 'slow down');
+        }
+      );
       assert.ok(outcome.ok);
       assert.equal(outcome.value.route.error?.kind, 'rate_limited');
       const row = await stored(id);
@@ -308,6 +426,7 @@ describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
           walkingTimeMin: 4,
         }),
         sam,
+        await stampOf(id),
         lookup
       );
       assert.ok(outcome.ok);
@@ -322,7 +441,7 @@ describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
     it('stores the new route and publishes the venue', async () => {
       const db = await testDb();
       const id = await createVenue('Chip Shop');
-      const outcome = await venueLifecycle.rerouteVenue(db, id, sam, lookup);
+      const outcome = await venueLifecycle.rerouteVenue(db, id, sam, await stampOf(id), lookup);
       assert.ok(outcome.ok);
       assert.equal(outcome.published?.action, 'Recompute venue route');
       assert.equal(outcome.value.walkingTimeMin, 7);
@@ -332,13 +451,19 @@ describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
     it('leaves the venue alone when the route service fails, saying why', async () => {
       const db = await testDb();
       const id = await createVenue('Chip Shop');
-      const limited = await venueLifecycle.rerouteVenue(db, id, sam, async () => {
-        throw new OrsError('rate_limited', 'slow down');
-      });
+      const limited = await venueLifecycle.rerouteVenue(
+        db,
+        id,
+        sam,
+        await stampOf(id),
+        async () => {
+          throw new OrsError('rate_limited', 'slow down');
+        }
+      );
       assert.ok(!limited.ok);
       assert.equal(limited.error, 'route_rate_limited');
       assert.match(limited.detail ?? '', /rate limited/);
-      const down = await venueLifecycle.rerouteVenue(db, id, sam, async () => {
+      const down = await venueLifecycle.rerouteVenue(db, id, sam, await stampOf(id), async () => {
         throw new Error('down');
       });
       assert.ok(!down.ok);
@@ -350,12 +475,18 @@ describe('the venue lifecycle (database)', { skip: skipIntegration }, () => {
     it('needs a location, and a venue', async () => {
       const db = await testDb();
       const id = await createVenue('Nowhere', { latitude: null, longitude: null });
-      assert.deepEqual(await venueLifecycle.rerouteVenue(db, id, sam, lookup), {
+      assert.deepEqual(await venueLifecycle.rerouteVenue(db, id, sam, await stampOf(id), lookup), {
         ok: false,
         error: 'needs_location',
       });
       assert.deepEqual(
-        await venueLifecycle.rerouteVenue(db, '3f2b7a52-5c1e-4c0d-9a4f-1a2b3c4d5e6f', sam, lookup),
+        await venueLifecycle.rerouteVenue(
+          db,
+          '3f2b7a52-5c1e-4c0d-9a4f-1a2b3c4d5e6f',
+          sam,
+          null,
+          lookup
+        ),
         { ok: false, error: 'venue_not_found' }
       );
     });
