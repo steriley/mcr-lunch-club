@@ -217,6 +217,7 @@ async function retryRoute() {
     `/api/admin/venues/${venueId.value}/recompute-route`,
     {
       method: 'POST',
+      body: { expectedUpdatedAt: updatedAt.value },
       fallback: 'Could not work out the walking route. Try again later.',
     }
   );
@@ -331,7 +332,7 @@ async function save() {
   const body =
     props.mode === 'create'
       ? { ...form, proposedTier: proposedTier.value, fromSuggestion }
-      : { ...form };
+      : { ...form, expectedUpdatedAt: updatedAt.value };
   const checked = (props.mode === 'create' ? venueCreateSchema : venueInputSchema).safeParse(body);
   if (!checked.success) {
     for (const issue of checked.error.issues) {

@@ -103,7 +103,9 @@ describe('GET /api/admin/geocode', () => {
 });
 
 describe('POST /api/admin/venues/[id]/recompute-route', () => {
-  const post = (id = VENUE_ID) => run(recompute, { request: adminRequest('POST'), params: { id } });
+  const expectedUpdatedAt = '2026-01-01T00:00:00.000Z';
+  const post = (id = VENUE_ID) =>
+    run(recompute, { request: adminRequest('POST', { expectedUpdatedAt }), params: { id } });
 
   it('returns the venue with its new route, and records the change', async () => {
     signInAs();
@@ -115,6 +117,7 @@ describe('POST /api/admin/venues/[id]/recompute-route', () => {
     assert.equal(response.status, 200);
     assert.equal((await response.json()).venue.walkingTimeMin, 5);
     assert.equal(calls[0].arguments[1], VENUE_ID);
+    assert.equal(calls[0].arguments[3], expectedUpdatedAt);
     assert.equal(
       (inserts.find((call) => call.method === 'values')!.args[0] as any).venueId,
       VENUE_ID

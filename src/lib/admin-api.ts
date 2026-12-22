@@ -146,6 +146,11 @@ export const ERROR_HTTP = {
   note_not_found: { status: 404, message: 'Note not found.' },
   visit_not_found: { status: 404, message: 'Visit not found.' },
   // Venues
+  venue_changed: {
+    status: 409,
+    message:
+      'This venue changed after you opened it, so nothing was saved. Copy anything you want to keep, then reload the page.',
+  },
   slug_taken: {
     status: 409,
     message: SLUG_TAKEN,

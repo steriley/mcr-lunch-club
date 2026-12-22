@@ -3,7 +3,7 @@ import { db } from '@/lib/db';
 import { mapOutcome } from '@/lib/outcome';
 import { venueLifecycle } from '@/lib/venue-lifecycle';
 import { photoStore } from '@/lib/venue-image-storage';
-import { venueInputSchema } from '@/lib/venue-schema';
+import { venueUpdateSchema } from '@/lib/venue-schema';
 import { routeWarning } from '@/lib/walking-route';
 import { serializeVenue } from '@/lib/venues';
 
@@ -13,11 +13,11 @@ export const PUT = adminRoute(
   {
     action: 'Update venue',
     params: { id: 'venue_not_found' },
-    body: venueInputSchema,
+    body: venueUpdateSchema,
   },
-  async ({ params, body, actor }) =>
+  async ({ params, body: { expectedUpdatedAt, ...input }, actor }) =>
     mapOutcome(
-      await venueLifecycle.updateVenue(db, params.id, body, actor),
+      await venueLifecycle.updateVenue(db, params.id, input, actor, expectedUpdatedAt),
       ({ venue, route, timelineEntry }) => ({
         venue: serializeVenue(venue),
         routeWarning: routeWarning(route),

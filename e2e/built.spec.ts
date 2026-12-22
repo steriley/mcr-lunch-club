@@ -425,6 +425,35 @@ test.describe('Chairs’ Area', () => {
 });
 
 test.describe('Visits and field notes', () => {
+  test('a save says which version it was edited from, and shows who changed the venue since', async ({
+    page,
+  }) => {
+    await signIn(page);
+    await visit(page, '/admin/venues');
+    const editPath = await page
+      .locator('a[href^="/admin/venues/"]:not([href$="/new"]):not([href*="/history"])')
+      .first()
+      .getAttribute('href');
+    // Stubbed, so a smoke test against a deployment never changes a venue.
+    let sent: { expectedUpdatedAt?: string } = {};
+    await page.route(/\/api\/admin\/venues\/[^/]+$/, (route) => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Smoke Chair changed this venue after you opened it.' }),
+      });
+    });
+    await visit(page, editPath!);
+    await page.locator('#venue-name').fill('An edit worth keeping');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('alert')).toContainText('Smoke Chair changed this venue');
+    expect(Date.parse(sent.expectedUpdatedAt ?? '')).not.toBeNaN();
+    await expect(page.locator('#venue-name')).toHaveValue('An edit worth keeping');
+    // Leaving with unsaved edits asks first; let the test go.
+    page.on('dialog', (dialog) => dialog.accept());
+  });
+
   test('the dossier lists visits, and a Chair can log one and write a note', async ({
     page,
     monitor,

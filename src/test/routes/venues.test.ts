@@ -155,6 +155,22 @@ describe('/api/admin/venues/[id]', () => {
       );
     });
 
+    it('passes on the version the form was opened at, and says who changed the venue since', async () => {
+      signInAs();
+      const calls = stubLifecycle('updateVenue', async () =>
+        fail('venue_changed', 'Sam changed it.')
+      );
+      const expectedUpdatedAt = now.toISOString();
+      const response = await run(byId.PUT, ctx('PUT', VENUE_ID, { ...input, expectedUpdatedAt }));
+      assert.equal(response.status, 409);
+      assert.equal((await response.json()).error, 'Sam changed it.');
+      assert.equal(calls[0].arguments[4], expectedUpdatedAt);
+      assert.ok(!('expectedUpdatedAt' in calls[0].arguments[2]), 'not a venue field');
+
+      await run(byId.PUT, ctx('PUT', VENUE_ID, input));
+      assert.equal(calls[1].arguments[4], null, 'a form that sends none');
+    });
+
     it('ignores distance and walking time sent by the client', async () => {
       signInAs();
       const calls = stubLifecycle('updateVenue', async () =>
