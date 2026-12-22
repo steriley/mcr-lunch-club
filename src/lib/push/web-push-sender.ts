@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import type { PushEnvironment } from '@/lib/env';
 import type { PushSender } from '@/lib/push/delivery';
 

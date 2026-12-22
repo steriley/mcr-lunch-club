@@ -7,7 +7,7 @@
  * Production keys go in Vercel's environment variables (README, "Push notifications"). Changing
  * them later invalidates every subscription; each device resubscribes on its next Chairs' Area visit.
  */
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 
 const subject = process.argv.slice(2).find((arg) => arg !== '--') ?? 'mailto:chairs@lunch.test';
 const { publicKey, privateKey } = webpush.generateVAPIDKeys();
