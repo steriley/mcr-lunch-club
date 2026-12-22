@@ -273,9 +273,8 @@ const primaryClass =
 
     <form v-else class="mt-5" novalidate @submit.prevent="verifyCode">
       <p role="status" class="text-sm text-coal">
-        We’ve emailed <strong class="text-ink">{{ email }}</strong
-        >, if that address can sign in. Tap the link in the email, or enter its code here. Both work
-        once, for 10 minutes.
+        We’ve emailed <strong class="text-ink">{{ email }}</strong>, if that address can sign in.
+        Tap the link in the email, or enter its code here. Both work once, for 10 minutes.
       </p>
       <label class="mt-4 block text-sm font-semibold text-ink">
         <span class="mb-2 block">6-digit code</span>
