@@ -217,6 +217,11 @@ const navCounts = { '/inspections': inspectionCount, '/verdicts/approved': venue
       import '@/pwa/register';
     </script>
     <script>
+      import { watchForBrokenImages } from '@/lib/image-fallback';
+
+      watchForBrokenImages();
+    </script>
+    <script>
       import { getDrivingDirectionsUrl, getWalkingDirectionsUrl } from '@/lib/map/directions';
 
       // Pages ship Google directions; Apple devices get Apple Maps, like the Near Me walk button.

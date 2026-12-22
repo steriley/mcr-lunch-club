@@ -35,7 +35,7 @@ const countLabel = inspectionCountLabel(pillar);
           style={{ objectPosition: focalStyle(pillar.image) }}
           loading="lazy"
           decoding="async"
-          onerror="this.onerror=null;this.parentElement.classList.add('is-placeholder')"
+          data-image-fallback="placeholder"
         />
       )}
     </div>

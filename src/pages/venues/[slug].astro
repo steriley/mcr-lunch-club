@@ -310,7 +310,7 @@ function truncate(text: string, max: number): string {
           style={{ objectPosition: focalStyle(venue.image) }}
           fetchpriority="high"
           decoding="async"
-          onerror="this.remove()"
+          data-image-fallback="remove"
           class="w-full max-h-96 object-cover rounded-xl border border-hairline bg-paper"
         />
       )}
