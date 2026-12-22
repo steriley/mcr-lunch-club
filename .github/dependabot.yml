@@ -1,0 +1,36 @@
+# Weekly update pull requests. Small updates arrive together in one; each major version gets its own.
+# A release is left for a few days first, so a bad or compromised one has time to be found.
+version: 2
+updates:
+  - package-ecosystem: npm # covers pnpm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/London
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Pinned to the version whose Chromium the cloud container already has: bump it by hand (CLAUDE.md).
+      - dependency-name: '@playwright/test'
+      # Pinned to the versions Better Auth depends on: change them when it does.
+      - dependency-name: better-call
+      - dependency-name: '@better-fetch/fetch'
+      # Follows the Node version the site runs on (22).
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 5
+    groups:
+      actions:
+        patterns: ['*']
