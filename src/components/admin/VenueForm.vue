@@ -475,8 +475,9 @@ const mobileOrder = (n: number) => MOBILE_ORDER[n];
           <DossierIcon name="feather" :size="14" class="text-[var(--dossier-secondary)]" />
           <span
             >Last amended
-            <strong class="text-[var(--dossier-ink)]">{{ formatDateTime(updatedAt) }}</strong
-            ><template v-if="updatedBy"> by {{ updatedBy }}</template></span
+            <strong class="text-[var(--dossier-ink)]">{{
+              formatDateTime(updatedAt)
+            }}</strong><template v-if="updatedBy"> by {{ updatedBy }}</template></span
           >
         </p>
       </div>

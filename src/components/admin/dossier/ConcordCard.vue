@@ -146,8 +146,7 @@ async function press() {
       class="dossier-inset text-[13px] text-[var(--dossier-ink)]"
     >
       {{ status.pending!.firstAdminName }} recorded this inspection as
-      <strong>{{ recordedOutcome.toLowerCase() }}</strong
-      >. Cosigning affirms that.
+      <strong>{{ recordedOutcome.toLowerCase() }}</strong>. Cosigning affirms that.
     </p>
 
     <button

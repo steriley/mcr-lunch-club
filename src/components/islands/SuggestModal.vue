@@ -36,9 +36,8 @@
         <Icon name="mail" class="icon-xl mx-auto text-navy" />
         <h3 class="text-lg font-bold font-serif-header">Petition received</h3>
         <p class="text-sm text-stone-700">
-          The Chairs will review <strong>{{ sentName }}</strong
-          >. If it merits attention it will appear under <em>To Be Assessed</em> once they have
-          looked into it.
+          The Chairs will review <strong>{{ sentName }}</strong>. If it merits attention it will
+          appear under <em>To Be Assessed</em> once they have looked into it.
         </p>
         <button
           ref="doneButton"
