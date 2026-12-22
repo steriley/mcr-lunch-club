@@ -64,7 +64,7 @@
     "nanostores": "^1.5.5",
     "obscenity": "^0.4.6",
     "pg": "^8.23.1",
-    "satori": "^0.63.2",
+    "satori": "^0.67.1",
     "tailwindcss": "^4.3.5",
     "vue": "^3.5.48",
     "wawoff2": "^2.0.1",
