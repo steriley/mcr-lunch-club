@@ -67,8 +67,9 @@ const inputClass =
       <p class="text-xs font-bold uppercase tracking-[0.2em] text-red-700">Danger zone</p>
       <h2 class="text-2xl font-bold text-ink">Delete your account</h2>
       <p class="text-sm text-soot">
-        Your account, display name, passkeys and everything else about you are deleted at once and
-        can’t be recovered. You can join again later with the same email.
+        Your account, display name, passkeys and everything else about you are deleted from the site
+        at once and can’t be recovered. Our encrypted backups keep a copy for up to 90 days, then
+        that goes too. You can join again later with the same email.
       </p>
 
       <p
