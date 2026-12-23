@@ -1,0 +1,49 @@
+# A weekly encrypted copy of the production database, kept outside Neon (#161). Setup, and how to
+# restore one: docs/backups.md.
+#
+# Thursday 02:00 UTC: after the weekly bulletin's rebuild (00:00 UTC, vercel.json), so each copy is
+# the end of the club's week. This repository is public, so anyone signed in to GitHub can download
+# the artifact and read this log: only the encrypted file is uploaded, and nothing prints data or counts.
+name: Database backup
+
+on:
+  schedule:
+    - cron: '0 2 * * 4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Has pg_dump 18: it must not be older than the server, which is Postgres 18 on Neon.
+    container: postgres:18
+    services:
+      # Thrown away with the job. Each dump is restored here before it is encrypted.
+      verify:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install age
+        run: apt-get update -q && apt-get install -yq --no-install-recommends age ca-certificates
+      - name: Dump, test the restore, encrypt
+        run: bash scripts/db-backup.sh encrypted
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          # A public key, but kept as a secret so that a private key pasted here by mistake is masked.
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+          BACKUP_VERIFY_URL: postgres://postgres:postgres@verify:5432/postgres
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mcr-backup-${{ github.run_id }}
+          path: encrypted/*.dump.age
+          if-no-files-found: error
+          retention-days: 90

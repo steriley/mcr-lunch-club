@@ -305,6 +305,7 @@ Use a Neon **branch** so local work never touches production data:
    from **Chairs' Area → Users**.
 7. **Content** (once, if the database is empty): `pnpm db:import`.
 8. **Verify**: `pnpm check:security https://<your-domain>`.
+   **Backups** (once): set up the weekly encrypted copy, see [docs/backups.md](docs/backups.md).
 9. **CI** (once): the tests no longer run inside the Vercel build, so a Deploy
    Hook rebuild doesn't re-test an unchanged commit. `.github/workflows/ci.yml`
    runs them on every pull request and push to `main` instead: lint, format
